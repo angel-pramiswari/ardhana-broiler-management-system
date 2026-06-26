@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stok Produk - Ardhana Broiler</title>
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .stok-bar { height:8px; background:var(--gray-200); border-radius:4px; overflow:hidden; margin-top:6px; }
+    .stok-fill { height:100%; border-radius:4px; transition:width .3s; }
+    .stok-fill.high { background:var(--success); }
+    .stok-fill.medium { background:var(--warning); }
+    .stok-fill.low { background:var(--danger); }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-container"></div>
+  <div class="main-content">
+    <div class="top-header">
+      <div class="page-title"><h1>📦 Stok Produk</h1><p>Pantau ketersediaan stok barang</p></div>
+      <div class="header-actions">
+        <span class="header-date"></span>
+        <button class="btn btn-primary" onclick="openUpdateModal()">
+          🔄 Update Stok
+        </button>
+      </div>
+    </div>
+
+    <div class="page-content">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Daftar Stok Produk</span>
+          <button class="btn btn-sm btn-secondary" onclick="loadStok()">↻ Refresh</button>
+        </div>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Produk</th>
+                <th>Satuan</th>
+                <th class="text-right">Harga Satuan</th>
+                <th class="text-right">Stok Saat Ini</th>
+                <th>Status</th>
+                <th>Terakhir Update</th>
+                <th class="text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="stok-body">
+              <tr><td colspan="7"><div class="loading"><div class="spinner"></div></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL UPDATE STOK -->
+<div class="modal-overlay" id="modal-update" style="display:none">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="modal-title">🔄 Update Stok</h3>
+      <button class="modal-close" onclick="hideModal('modal-update')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Produk *</label>
+        <select class="form-control" id="upd-produk"></select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Jumlah Stok Baru *</label>
+        <input type="number" class="form-control" id="upd-stok" placeholder="Jumlah stok" min="0" step="0.5">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="hideModal('modal-update')">Batal</button>
+      <button class="btn btn-primary" onclick="saveStok()">💾 Update Stok</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+<script src="js/sidebar.js"></script>
+<script src="js/app.js"></script>
+<script>
+document.getElementById('sidebar-container').innerHTML = renderSidebar();
+let stokData = [];
+
+async function loadStok() {
+  const res = await api.get('/stok/');
+  stokData = res?.data || [];
+  const tbody = document.getElementById('stok-body');
+  if (!stokData.length) { tbody.innerHTML = '<tr><td colspan="7"><div class="empty-state"><h3>Belum ada data stok</h3></div></td></tr>'; return; }
+
+  const maxStok = Math.max(...stokData.map(s => s.jumlah_stok || 0), 1);
+  tbody.innerHTML = stokData.map(s => {
+    const pct = Math.min((s.jumlah_stok / maxStok) * 100, 100);
+    const cls = s.jumlah_stok <= 0 ? 'low' : s.jumlah_stok < 50 ? 'medium' : 'high';
+    const status = s.jumlah_stok <= 0 ? '<span class="badge badge-danger">Habis</span>'
+      : s.jumlah_stok < 50 ? '<span class="badge badge-warning">Hampir Habis</span>'
+      : '<span class="badge badge-success">Tersedia</span>';
+    return `
+      <tr>
+        <td><strong>${s.nama}</strong></td>
+        <td>${s.satuan}</td>
+        <td class="text-right">${formatRupiah(s.harga_satuan)}</td>
+        <td class="text-right">
+          <strong style="font-size:16px">${(s.jumlah_stok||0).toLocaleString('id-ID')}</strong>
+          <div class="stok-bar"><div class="stok-fill ${cls}" style="width:${pct}%"></div></div>
+        </td>
+        <td>${status}</td>
+        <td style="font-size:12px;color:var(--gray-400)">${s.updated_at ? formatDate(s.updated_at) : '-'}</td>
+        <td class="text-center">
+          <button class="btn btn-sm btn-secondary" onclick="quickUpdate('${s.id}')">✏️ Edit</button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  // Also update produk select in modal
+  const sel = document.getElementById('upd-produk');
+  sel.innerHTML = stokData.map(s => `<option value="${s.id}">${s.nama} (Stok: ${s.jumlah_stok||0} ${s.satuan})</option>`).join('');
+}
+
+function openUpdateModal() {
+  document.getElementById('upd-stok').value = '';
+  showModal('modal-update');
+}
+
+function quickUpdate(id) {
+  const s = stokData.find(x => x.id === id);
+  if (!s) return;
+  document.getElementById('upd-produk').value = id;
+  document.getElementById('upd-stok').value = s.jumlah_stok || 0;
+  showModal('modal-update');
+}
+
+async function saveStok() {
+  const id_produk = document.getElementById('upd-produk').value;
+  const jumlah_stok = parseFloat(document.getElementById('upd-stok').value);
+  if (!id_produk || isNaN(jumlah_stok)) { toast('Lengkapi semua field!', 'warning'); return; }
+  const res = await api.post('/stok/update', { id_produk, jumlah_stok });
+  if (res?.success) { toast('✅ Stok berhasil diperbarui'); hideModal('modal-update'); loadStok(); }
+  else toast(res?.message || 'Gagal', 'error');
+}
+
+loadStok();
+</script>
+</body>
+</html>

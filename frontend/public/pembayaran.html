@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pembayaran - Ardhana Broiler</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-container"></div>
+  <div class="main-content">
+    <div class="top-header">
+      <div class="page-title"><h1>💳 Pembayaran</h1><p>Monitor status pembayaran pelanggan</p></div>
+      <div class="header-actions"><span class="header-date"></span></div>
+    </div>
+
+    <div class="page-content">
+      <div class="card mb-4">
+        <div class="card-body" style="padding:14px 20px;">
+          <div class="filter-bar">
+            <input type="month" class="form-control" id="filter-bulan" style="width:180px" onchange="loadData()">
+            <select class="form-control" id="filter-status" style="width:160px" onchange="loadData()">
+              <option value="">Semua Status</option>
+              <option value="lunas">Lunas</option>
+              <option value="belum_lunas">Belum Lunas</option>
+            </select>
+            <button class="btn btn-secondary btn-sm" onclick="clearFilter()">Reset</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr><th>ID Pesanan</th><th>Pelanggan</th><th>Tgl Pesanan</th><th class="text-right">Total Pesanan</th><th class="text-right">Jumlah Bayar</th><th>Metode</th><th>Status</th><th class="text-center">Aksi</th></tr>
+            </thead>
+            <tbody id="data-body">
+              <tr><td colspan="8"><div class="loading"><div class="spinner"></div></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL UPDATE STATUS -->
+<div class="modal-overlay" id="modal-update" style="display:none">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="modal-title">💳 Update Status Pembayaran</h3>
+      <button class="modal-close" onclick="hideModal('modal-update')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="upd-id-pesanan">
+      <div class="form-group"><label class="form-label">ID Pesanan</label><input type="text" class="form-control" id="upd-show-id" disabled></div>
+      <div class="form-group">
+        <label class="form-label">Status Pembayaran</label>
+        <select class="form-control" id="upd-status">
+          <option value="lunas">✅ Lunas</option>
+          <option value="belum_lunas">⏳ Belum Lunas</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Metode Pembayaran</label>
+        <select class="form-control" id="upd-metode">
+          <option value="transfer">Transfer Bank</option>
+          <option value="cash">Cash / Tunai</option>
+          <option value="qris">QRIS</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="hideModal('modal-update')">Batal</button>
+      <button class="btn btn-primary" onclick="updateStatus()">💾 Update Status</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+<script src="js/sidebar.js"></script>
+<script src="js/app.js"></script>
+<script>
+document.getElementById('sidebar-container').innerHTML = renderSidebar();
+
+async function loadData() {
+  const bulan = document.getElementById('filter-bulan').value;
+  const status = document.getElementById('filter-status').value;
+  const params = new URLSearchParams();
+  if (bulan) params.append('bulan', bulan);
+  if (status) params.append('status', status);
+  const res = await api.get('/pembayaran/?' + params);
+  const data = res?.data || [];
+  const totalLunas = data.filter(d=>d.status==='lunas').reduce((s,d)=>s+d.jumlah_bayar,0);
+  const totalBelum = data.filter(d=>d.status!=='lunas').reduce((s,d)=>s+d.total_harga,0);
+
+  document.getElementById('data-body').innerHTML = data.length
+    ? data.map(d => `
+        <tr>
+          <td><span style="font-family:monospace;font-size:12px;color:var(--primary)">${d.id_pesanan}</span></td>
+          <td><strong>${d.pelanggan}</strong></td>
+          <td>${formatDate(d.tanggal_pesanan)}</td>
+          <td class="text-right">${formatRupiah(d.total_harga)}</td>
+          <td class="text-right">${formatRupiah(d.jumlah_bayar)}</td>
+          <td><span class="badge badge-info">${d.metode||'transfer'}</span></td>
+          <td><span class="badge ${d.status==='lunas'?'badge-success':'badge-warning'}">${d.status==='lunas'?'✅ Lunas':'⏳ Belum'}</span></td>
+          <td class="text-center">
+            <button class="btn btn-sm btn-outline" onclick="openUpdate('${d.id_pesanan}','${d.status}','${d.metode||'transfer'}')">✏️ Update</button>
+          </td>
+        </tr>
+      `).join('')
+    : '<tr><td colspan="8"><div class="empty-state"><h3>Tidak ada data pembayaran</h3></div></td></tr>';
+}
+
+function openUpdate(id, status, metode) {
+  document.getElementById('upd-id-pesanan').value = id;
+  document.getElementById('upd-show-id').value = id;
+  document.getElementById('upd-status').value = status;
+  document.getElementById('upd-metode').value = metode;
+  showModal('modal-update');
+}
+
+async function updateStatus() {
+  const id_pesanan = document.getElementById('upd-id-pesanan').value;
+  const status = document.getElementById('upd-status').value;
+  const metode = document.getElementById('upd-metode').value;
+  const res = await api.post('/pembayaran/update-status', { id_pesanan, status, metode });
+  if (res?.success) { toast('✅ Status pembayaran diperbarui'); hideModal('modal-update'); loadData(); }
+  else toast(res?.message || 'Gagal', 'error');
+}
+
+function clearFilter() {
+  document.getElementById('filter-bulan').value = '';
+  document.getElementById('filter-status').value = '';
+  loadData();
+}
+
+loadData();
+</script>
+</body>
+</html>

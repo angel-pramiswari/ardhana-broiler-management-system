@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard - Ardhana Broiler</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+  <style>
+    .dashboard-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; margin-bottom: 20px; }
+    .full-width { grid-column: 1 / -1; }
+    .chart-wrap { position: relative; height: 220px; }
+    .top-list { list-style: none; }
+    .top-list li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--gray-100); }
+    .top-list li:last-child { border-bottom: none; }
+    .rank-badge { width: 26px; height: 26px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+    .rank-1 { background: #FEF3C7; color: #D97706; }
+    .rank-2 { background: #F3F4F6; color: #6B7280; }
+    .rank-3 { background: #FEE8D3; color: #C2410C; }
+    .rank-n { background: var(--gray-100); color: var(--gray-500); }
+    .top-list .name { font-size: 13px; font-weight: 500; color: var(--gray-800); flex: 1; }
+    .top-list .val { font-size: 12.5px; color: var(--gray-500); text-align: right; }
+    .top-list .val strong { display: block; color: var(--gray-800); font-size: 13px; }
+    .recent-table th, .recent-table td { padding: 10px 14px; }
+    @media(max-width:900px){ .dashboard-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-container"></div>
+
+  <div class="main-content">
+    <div class="top-header">
+      <div class="page-title">
+        <h1>Dashboard</h1>
+        <p>Ringkasan operasional Ardhana Broiler</p>
+      </div>
+      <div class="header-actions">
+        <span class="header-date"></span>
+      </div>
+    </div>
+
+    <div class="page-content">
+      <!-- STAT CARDS -->
+      <div class="stats-grid" id="stats-grid">
+        <div class="stat-card"><div class="spinner"></div></div>
+      </div>
+
+      <!-- MONTHLY SUMMARY -->
+      <div class="monthly-grid" id="monthly-grid"></div>
+
+      <!-- CHARTS + TOP PRODUCTS -->
+      <div class="dashboard-grid">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">📊 Grafik Omzet Bulanan</span>
+          </div>
+          <div class="card-body">
+            <div class="chart-wrap"><canvas id="chartOmzet"></canvas></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">🏆 Produk Terlaris</span>
+          </div>
+          <div class="card-body" style="padding:12px 16px;">
+            <ul class="top-list" id="top-produk-list">
+              <li><div class="spinner"></div></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">🥧 Status Pembayaran</span>
+          </div>
+          <div class="card-body">
+            <div class="chart-wrap" style="height:200px;"><canvas id="chartPayment"></canvas></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">👥 Pelanggan Terbesar</span>
+          </div>
+          <div class="card-body" style="padding:12px 16px;">
+            <ul class="top-list" id="top-pelanggan-list">
+              <li><div class="spinner"></div></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- RECENT ORDERS -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">🕐 Pesanan Terbaru</span>
+          <a href="pesanan.html" class="btn btn-sm btn-outline">Lihat Semua →</a>
+        </div>
+        <div class="table-container">
+          <table class="recent-table">
+            <thead>
+              <tr>
+                <th>ID Pesanan</th>
+                <th>Pelanggan</th>
+                <th>Tanggal</th>
+                <th class="text-right">Total</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="recent-orders-body">
+              <tr><td colspan="6" class="text-center"><div class="loading"><div class="spinner"></div></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<script src="js/sidebar.js"></script>
+<script src="js/app.js"></script>
+<script>
+document.getElementById('sidebar-container').innerHTML = renderSidebar();
+
+let chartOmzet, chartPayment;
+
+async function loadDashboard() {
+  const res = await api.get('/dashboard/');
+  if (!res || !res.success) { toast('Gagal memuat data dashboard', 'error'); return; }
+  const d = res.data;
+
+  // STAT CARDS
+  document.getElementById('stats-grid').innerHTML = `
+    <div class="stat-card">
+      <div class="stat-icon red">💰</div>
+      <div class="stat-info">
+        <div class="stat-value">${formatRupiah(d.summary.total_omzet)}</div>
+        <div class="stat-label">Total Omzet</div>
+        <div class="stat-sub">Semua transaksi</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon blue">📋</div>
+      <div class="stat-info">
+        <div class="stat-value">${d.summary.total_pesanan}</div>
+        <div class="stat-label">Total Pesanan</div>
+        <div class="stat-sub">Semua waktu</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon green">👥</div>
+      <div class="stat-info">
+        <div class="stat-value">${d.summary.total_pelanggan}</div>
+        <div class="stat-label">Total Pelanggan</div>
+        <div class="stat-sub">Pelanggan aktif</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon orange">✅</div>
+      <div class="stat-info">
+        <div class="stat-value">${d.summary.lunas}</div>
+        <div class="stat-label">Pesanan Lunas</div>
+        <div class="stat-sub">${d.summary.belum_lunas} belum lunas</div>
+      </div>
+    </div>
+  `;
+
+  // MONTHLY
+  document.getElementById('monthly-grid').innerHTML = `
+    <div class="monthly-card">
+      <h3>📅 APRIL 2026</h3>
+      <div class="amount">${formatRupiah(d.bulanan.april.omzet)}</div>
+      <div class="sub">${d.bulanan.april.pesanan} pesanan · Semua Lunas</div>
+    </div>
+    <div class="monthly-card mei">
+      <h3>📅 MEI 2026</h3>
+      <div class="amount">${formatRupiah(d.bulanan.mei.omzet)}</div>
+      <div class="sub">${d.bulanan.mei.pesanan} pesanan · Awal Bulan</div>
+    </div>
+    <div class="monthly-card" style="background:linear-gradient(135deg,#059669,#047857)">
+      <h3>💵 SUDAH LUNAS</h3>
+      <div class="amount">${formatRupiah(d.summary.total_lunas_nominal)}</div>
+      <div class="sub">${d.summary.lunas} dari ${d.summary.total_pesanan} pesanan</div>
+    </div>
+  `;
+
+  // TOP PRODUK
+  document.getElementById('top-produk-list').innerHTML = d.top_produk.map((p, i) => `
+    <li>
+      <div class="rank-badge ${i===0?'rank-1':i===1?'rank-2':i===2?'rank-3':'rank-n'}">${i+1}</div>
+      <span class="name">${p.nama_produk}</span>
+      <div class="val"><strong>${formatRupiah(p.total_omzet)}</strong>${p.total_qty.toLocaleString('id-ID')} kg</div>
+    </li>
+  `).join('');
+
+  // TOP PELANGGAN
+  document.getElementById('top-pelanggan-list').innerHTML = d.top_pelanggan.map((p, i) => `
+    <li>
+      <div class="rank-badge ${i===0?'rank-1':i===1?'rank-2':i===2?'rank-3':'rank-n'}">${i+1}</div>
+      <span class="name">${p.nama}</span>
+      <div class="val"><strong>${formatRupiah(p.total_belanja)}</strong>${p.total_pesanan} pesanan</div>
+    </li>
+  `).join('');
+
+  // RECENT ORDERS
+  document.getElementById('recent-orders-body').innerHTML = d.recent_orders.map(o => `
+    <tr>
+      <td><span style="font-family:monospace;font-size:12px;color:var(--primary)">${o.id}</span></td>
+      <td><strong>${o.pelanggan}</strong></td>
+      <td>${formatDate(o.tanggal)}</td>
+      <td class="text-right"><strong>${formatRupiah(o.total_harga)}</strong></td>
+      <td><span class="badge ${o.status_pembayaran==='lunas'?'badge-success':'badge-warning'}">${o.status_pembayaran==='lunas'?'✓ Lunas':'⏳ Belum'}</span></td>
+      <td><a href="pesanan.html" class="btn btn-sm btn-outline">Detail</a></td>
+    </tr>
+  `).join('');
+
+  // CHART OMZET
+  const labels = d.monthly_chart.reverse().map(m => {
+    const [y,mo] = m.bulan.split('-');
+    return new Date(y,mo-1).toLocaleDateString('id-ID',{month:'short',year:'2-digit'});
+  });
+  const omzetData = d.monthly_chart.map(m => m.total_omzet);
+
+  if (chartOmzet) chartOmzet.destroy();
+  chartOmzet = new Chart(document.getElementById('chartOmzet'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Omzet',
+        data: omzetData,
+        backgroundColor: 'rgba(196,30,58,0.8)',
+        borderColor: '#C41E3A',
+        borderWidth: 2,
+        borderRadius: 6,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { ticks: { callback: v => 'Rp '+Number(v/1000000).toFixed(0)+'jt', font:{size:11} }, grid:{color:'#f0f0f0'} },
+        x: { ticks: { font:{size:11} }, grid:{display:false} }
+      }
+    }
+  });
+
+  // CHART PAYMENT
+  if (chartPayment) chartPayment.destroy();
+  chartPayment = new Chart(document.getElementById('chartPayment'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Lunas', 'Belum Lunas'],
+      datasets: [{
+        data: [d.summary.lunas, d.summary.belum_lunas || 0],
+        backgroundColor: ['#10B981','#F59E0B'],
+        borderWidth: 0
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'bottom', labels:{font:{size:12},padding:16} },
+        tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.parsed} pesanan` } }
+      },
+      cutout: '65%'
+    }
+  });
+}
+
+loadDashboard();
+</script>
+</body>
+</html>

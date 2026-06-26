@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pengeluaran - Ardhana Broiler</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-container"></div>
+  <div class="main-content">
+    <div class="top-header">
+      <div class="page-title"><h1>📤 Pengeluaran</h1><p>Catat biaya operasional usaha</p></div>
+      <div class="header-actions">
+        <span class="header-date"></span>
+        <button class="btn btn-primary" onclick="showModal('modal-form')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Tambah Pengeluaran
+        </button>
+      </div>
+    </div>
+
+    <div class="page-content">
+      <div class="card mb-4">
+        <div class="card-body" style="padding:14px 20px;">
+          <div class="filter-bar">
+            <input type="month" class="form-control" id="filter-bulan" style="width:180px" onchange="loadData()">
+            <button class="btn btn-secondary btn-sm" onclick="document.getElementById('filter-bulan').value='';loadData()">Semua</button>
+          </div>
+          <div id="summary-bar" style="margin-top:10px;font-size:13px;color:var(--gray-500)"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr><th>Tanggal</th><th>Kategori</th><th>Keterangan</th><th class="text-right">Jumlah</th><th class="text-center">Aksi</th></tr>
+            </thead>
+            <tbody id="data-body">
+              <tr><td colspan="5"><div class="loading"><div class="spinner"></div></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-form" style="display:none">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="modal-title">📤 Tambah Pengeluaran</h3>
+      <button class="modal-close" onclick="hideModal('modal-form')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Tanggal *</label>
+          <input type="date" class="form-control" id="form-tanggal">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Kategori</label>
+          <select class="form-control" id="form-kategori">
+            <option>Operasional</option>
+            <option>Transport</option>
+            <option>Gaji</option>
+            <option>Listrik/Air</option>
+            <option>Pembelian Bahan</option>
+            <option>Lainnya</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group"><label class="form-label">Keterangan</label><input type="text" class="form-control" id="form-ket" placeholder="Deskripsi pengeluaran..."></div>
+      <div class="form-group"><label class="form-label">Jumlah (Rp) *</label><input type="number" class="form-control" id="form-jumlah" placeholder="0" min="0"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="hideModal('modal-form')">Batal</button>
+      <button class="btn btn-primary" onclick="saveData()">💾 Simpan</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+<script src="js/sidebar.js"></script>
+<script src="js/app.js"></script>
+<script>
+document.getElementById('sidebar-container').innerHTML = renderSidebar();
+document.getElementById('form-tanggal').value = todayDate();
+
+async function loadData() {
+  const bulan = document.getElementById('filter-bulan').value;
+  const params = bulan ? `?bulan=${bulan}` : '';
+  const res = await api.get('/pengeluaran/' + params);
+  const data = res?.data || [];
+  document.getElementById('summary-bar').innerHTML = `Total pengeluaran: <strong style="color:var(--danger)">${formatRupiah(res?.total || 0)}</strong> · ${data.length} transaksi`;
+  const kategoriColors = {'Operasional':'badge-info','Transport':'badge-warning','Gaji':'badge-success','Listrik/Air':'badge-gray','Pembelian Bahan':'badge-danger','Lainnya':'badge-gray'};
+  document.getElementById('data-body').innerHTML = data.length
+    ? data.map(d => `
+        <tr>
+          <td>${formatDate(d.tanggal)}</td>
+          <td><span class="badge ${kategoriColors[d.kategori]||'badge-gray'}">${d.kategori}</span></td>
+          <td style="color:var(--gray-600)">${d.keterangan || '-'}</td>
+          <td class="text-right"><strong style="color:var(--danger)">${formatRupiah(d.jumlah)}</strong></td>
+          <td class="text-center"><button class="btn btn-sm btn-danger" onclick="deleteData(${d.id})">🗑</button></td>
+        </tr>
+      `).join('')
+    : '<tr><td colspan="5"><div class="empty-state"><h3>Belum ada data pengeluaran</h3></div></td></tr>';
+}
+
+async function saveData() {
+  const body = {
+    tanggal: document.getElementById('form-tanggal').value,
+    kategori: document.getElementById('form-kategori').value,
+    keterangan: document.getElementById('form-ket').value,
+    jumlah: parseFloat(document.getElementById('form-jumlah').value) || 0,
+  };
+  if (!body.tanggal || body.jumlah <= 0) { toast('Lengkapi semua field!', 'warning'); return; }
+  const res = await api.post('/pengeluaran/', body);
+  if (res?.success) { toast('✅ Pengeluaran dicatat'); hideModal('modal-form'); loadData(); }
+  else toast(res?.message || 'Gagal', 'error');
+}
+
+async function deleteData(id) {
+  confirmDialog('Hapus catatan pengeluaran ini?', async () => {
+    const res = await api.delete(`/pengeluaran/${id}`);
+    if (res?.success) { toast('Data dihapus'); loadData(); }
+    else toast('Gagal', 'error');
+  });
+}
+
+loadData();
+</script>
+</body>
+</html>

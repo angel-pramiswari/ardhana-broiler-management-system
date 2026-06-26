@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Barang Masuk - Ardhana Broiler</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-container"></div>
+  <div class="main-content">
+    <div class="top-header">
+      <div class="page-title"><h1>📥 Barang Masuk</h1><p>Catat pengadaan & pembelian bahan baku</p></div>
+      <div class="header-actions">
+        <span class="header-date"></span>
+        <button class="btn btn-primary" onclick="openAddModal()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Catat Barang Masuk
+        </button>
+      </div>
+    </div>
+
+    <div class="page-content">
+      <div class="card mb-4">
+        <div class="card-body" style="padding:14px 20px;">
+          <div class="filter-bar">
+            <input type="month" class="form-control" id="filter-bulan" style="width:180px" onchange="loadData()">
+            <button class="btn btn-secondary btn-sm" onclick="document.getElementById('filter-bulan').value='';loadData()">Semua</button>
+          </div>
+          <div id="summary-bar" style="margin-top:10px;font-size:13px;color:var(--gray-500)"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr><th>Tanggal</th><th>Produk</th><th class="text-right">Jumlah</th><th class="text-right">Harga Beli</th><th class="text-right">Total</th><th>Keterangan</th><th class="text-center">Aksi</th></tr>
+            </thead>
+            <tbody id="data-body">
+              <tr><td colspan="7"><div class="loading"><div class="spinner"></div></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-form" style="display:none">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="modal-title">📥 Catat Barang Masuk</h3>
+      <button class="modal-close" onclick="hideModal('modal-form')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group"><label class="form-label">Produk *</label><select class="form-control" id="form-produk"></select></div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Tanggal *</label><input type="date" class="form-control" id="form-tanggal"></div>
+        <div class="form-group"><label class="form-label">Jumlah *</label><input type="number" class="form-control" id="form-jumlah" placeholder="0" min="0" step="0.5"></div>
+      </div>
+      <div class="form-group"><label class="form-label">Harga Beli / Satuan (Rp)</label><input type="number" class="form-control" id="form-harga" placeholder="0" min="0"></div>
+      <div class="form-group"><label class="form-label">Keterangan</label><input type="text" class="form-control" id="form-ket" placeholder="Opsional..."></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="hideModal('modal-form')">Batal</button>
+      <button class="btn btn-primary" onclick="saveData()">💾 Simpan</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+<script src="js/sidebar.js"></script>
+<script src="js/app.js"></script>
+<script>
+document.getElementById('sidebar-container').innerHTML = renderSidebar();
+
+async function init() {
+  const res = await api.get('/produk/');
+  const produkList = res?.data || [];
+  document.getElementById('form-produk').innerHTML = produkList.map(p => `<option value="${p.id}">${p.nama} (${p.satuan})</option>`).join('');
+  document.getElementById('form-tanggal').value = todayDate();
+  loadData();
+}
+
+async function loadData() {
+  const bulan = document.getElementById('filter-bulan').value;
+  const params = bulan ? `?bulan=${bulan}` : '';
+  const res = await api.get('/pemasukan/' + params);
+  const data = res?.data || [];
+  document.getElementById('summary-bar').innerHTML = `Total pembelian: <strong style="color:var(--primary)">${formatRupiah(res?.total || 0)}</strong> · ${data.length} transaksi`;
+  document.getElementById('data-body').innerHTML = data.length
+    ? data.map(d => `
+        <tr>
+          <td>${formatDate(d.tanggal)}</td>
+          <td><strong>${d.nama_produk}</strong></td>
+          <td class="text-right">${d.jumlah.toLocaleString('id-ID')}</td>
+          <td class="text-right">${formatRupiah(d.harga_beli)}</td>
+          <td class="text-right"><strong>${formatRupiah(d.total)}</strong></td>
+          <td style="color:var(--gray-500);font-size:12px">${d.keterangan || '-'}</td>
+          <td class="text-center"><button class="btn btn-sm btn-danger" onclick="deleteData(${d.id})">🗑</button></td>
+        </tr>
+      `).join('')
+    : '<tr><td colspan="7"><div class="empty-state"><h3>Belum ada data</h3><p>Belum ada catatan barang masuk.</p></div></td></tr>';
+}
+
+function openAddModal() { showModal('modal-form'); }
+
+async function saveData() {
+  const body = {
+    id_produk: document.getElementById('form-produk').value,
+    tanggal: document.getElementById('form-tanggal').value,
+    jumlah: parseFloat(document.getElementById('form-jumlah').value) || 0,
+    harga_beli: parseFloat(document.getElementById('form-harga').value) || 0,
+    keterangan: document.getElementById('form-ket').value,
+  };
+  if (!body.tanggal || body.jumlah <= 0) { toast('Lengkapi semua field!', 'warning'); return; }
+  const res = await api.post('/pemasukan/', body);
+  if (res?.success) { toast('✅ Barang masuk berhasil dicatat'); hideModal('modal-form'); loadData(); }
+  else toast(res?.message || 'Gagal', 'error');
+}
+
+async function deleteData(id) {
+  confirmDialog('Hapus catatan ini?', async () => {
+    const res = await api.delete(`/pemasukan/${id}`);
+    if (res?.success) { toast('Data dihapus'); loadData(); }
+    else toast('Gagal', 'error');
+  });
+}
+
+init();
+</script>
+</body>
+</html>

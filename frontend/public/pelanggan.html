@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pelanggan - Ardhana Broiler</title>
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .customer-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:16px; }
+    .customer-card { background:#fff; border-radius:12px; border:1px solid var(--gray-200); box-shadow:var(--shadow); padding:20px; transition:box-shadow .2s; }
+    .customer-card:hover { box-shadow:var(--shadow-md); }
+    .cust-avatar { width:48px;height:48px;background:linear-gradient(135deg,var(--primary),var(--primary-dark));border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;color:#fff;flex-shrink:0; }
+    .cust-header { display:flex;gap:14px;align-items:flex-start;margin-bottom:14px; }
+    .cust-info h3 { font-size:15px;font-weight:700;color:var(--gray-900); }
+    .cust-info p { font-size:12px;color:var(--gray-400);margin-top:2px; }
+    .cust-stats { display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px; }
+    .cust-stat { background:var(--gray-50);border-radius:8px;padding:8px 12px; }
+    .cust-stat label { font-size:10px;color:var(--gray-400);text-transform:uppercase;letter-spacing:.5px; }
+    .cust-stat span { display:block;font-size:14px;font-weight:700;color:var(--gray-800);margin-top:2px; }
+    .cust-actions { display:flex;gap:8px; }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-container"></div>
+  <div class="main-content">
+    <div class="top-header">
+      <div class="page-title"><h1>👥 Pelanggan</h1><p>Data pelanggan Ardhana Broiler</p></div>
+      <div class="header-actions">
+        <span class="header-date"></span>
+        <button class="btn btn-primary" onclick="openAddModal()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Tambah Pelanggan
+        </button>
+      </div>
+    </div>
+
+    <div class="page-content">
+      <div class="card mb-4">
+        <div class="card-body" style="padding:14px 20px;">
+          <div class="filter-bar">
+            <div class="search-input-wrap">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+              <input type="text" class="search-input" id="search-input" placeholder="Cari pelanggan..." oninput="loadPelanggan()">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="customer-grid" id="customer-grid">
+        <div class="loading"><div class="spinner"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL TAMBAH/EDIT -->
+<div class="modal-overlay" id="modal-form" style="display:none">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="modal-title" id="modal-title">Tambah Pelanggan</h3>
+      <button class="modal-close" onclick="hideModal('modal-form')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="edit-id">
+      <div class="form-group">
+        <label class="form-label">Nama Pelanggan *</label>
+        <input type="text" class="form-control" id="form-nama" placeholder="Nama lengkap pelanggan">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Alamat</label>
+        <input type="text" class="form-control" id="form-alamat" placeholder="Alamat pelanggan">
+      </div>
+      <div class="form-group">
+        <label class="form-label">No. Telepon</label>
+        <input type="text" class="form-control" id="form-telp" placeholder="08xx-xxxx-xxxx">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="hideModal('modal-form')">Batal</button>
+      <button class="btn btn-primary" onclick="savePelanggan()">💾 Simpan</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL DETAIL -->
+<div class="modal-overlay" id="modal-detail" style="display:none">
+  <div class="modal modal-lg">
+    <div class="modal-header">
+      <h3 class="modal-title">📋 Riwayat Pesanan</h3>
+      <button class="modal-close" onclick="hideModal('modal-detail')">✕</button>
+    </div>
+    <div class="modal-body" id="detail-body"></div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+<script src="js/sidebar.js"></script>
+<script src="js/app.js"></script>
+<script>
+document.getElementById('sidebar-container').innerHTML = renderSidebar();
+
+let pelangganData = [];
+
+async function loadPelanggan() {
+  const search = document.getElementById('search-input').value;
+  const res = await api.get('/pelanggan/?' + new URLSearchParams(search ? {search} : {}));
+  pelangganData = res?.data || [];
+  renderCards();
+}
+
+function renderCards() {
+  const grid = document.getElementById('customer-grid');
+  if (!pelangganData.length) {
+    grid.innerHTML = '<div class="empty-state"><h3>Tidak ada pelanggan</h3><p>Belum ada data pelanggan.</p></div>';
+    return;
+  }
+  const colors = ['🧑','👨','👩','🧔','👴','👵'];
+  grid.innerHTML = pelangganData.map((p, i) => `
+    <div class="customer-card">
+      <div class="cust-header">
+        <div class="cust-avatar">${p.nama[0].toUpperCase()}</div>
+        <div class="cust-info">
+          <h3>${p.nama}</h3>
+          <p>📍 ${p.alamat || '-'}</p>
+          ${p.no_telepon ? `<p>📞 ${p.no_telepon}</p>` : ''}
+          <p style="font-size:11px;color:var(--gray-300);margin-top:2px">${p.id}</p>
+        </div>
+      </div>
+      <div class="cust-actions">
+        <button class="btn btn-sm btn-outline" onclick="viewDetail('${p.id}')" style="flex:1">📋 Riwayat</button>
+        <button class="btn btn-sm btn-secondary" onclick="editPelanggan('${p.id}')">✏️</button>
+        <button class="btn btn-sm btn-danger" onclick="deletePelanggan('${p.id}')">🗑</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function openAddModal() {
+  document.getElementById('modal-title').textContent = '➕ Tambah Pelanggan';
+  document.getElementById('edit-id').value = '';
+  document.getElementById('form-nama').value = '';
+  document.getElementById('form-alamat').value = '';
+  document.getElementById('form-telp').value = '';
+  showModal('modal-form');
+}
+
+function editPelanggan(id) {
+  const p = pelangganData.find(x => x.id === id);
+  if (!p) return;
+  document.getElementById('modal-title').textContent = '✏️ Edit Pelanggan';
+  document.getElementById('edit-id').value = p.id;
+  document.getElementById('form-nama').value = p.nama;
+  document.getElementById('form-alamat').value = p.alamat || '';
+  document.getElementById('form-telp').value = p.no_telepon || '';
+  showModal('modal-form');
+}
+
+async function savePelanggan() {
+  const id = document.getElementById('edit-id').value;
+  const nama = document.getElementById('form-nama').value.trim();
+  const alamat = document.getElementById('form-alamat').value.trim();
+  const no_telepon = document.getElementById('form-telp').value.trim();
+  if (!nama) { toast('Nama pelanggan wajib diisi!', 'warning'); return; }
+
+  const body = { nama, alamat, no_telepon };
+  const res = id ? await api.put(`/pelanggan/${id}`, body) : await api.post('/pelanggan/', body);
+
+  if (res?.success) {
+    toast(id ? '✅ Pelanggan berhasil diperbarui' : '✅ Pelanggan berhasil ditambahkan');
+    hideModal('modal-form');
+    loadPelanggan();
+  } else toast(res?.message || 'Gagal menyimpan', 'error');
+}
+
+async function viewDetail(id) {
+  showModal('modal-detail');
+  document.getElementById('detail-body').innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+  const res = await api.get(`/pelanggan/${id}`);
+  if (!res?.success) return;
+  const d = res.data;
+  document.getElementById('detail-body').innerHTML = `
+    <div style="display:flex;gap:16px;margin-bottom:20px;padding:16px;background:var(--primary-bg);border-radius:10px">
+      <div style="flex:1"><label style="font-size:11px;color:var(--gray-400);text-transform:uppercase">Nama</label><div style="font-weight:700;font-size:16px;margin-top:2px">${d.nama}</div></div>
+      <div style="flex:1"><label style="font-size:11px;color:var(--gray-400);text-transform:uppercase">Total Belanja</label><div style="font-weight:800;font-size:16px;color:var(--primary);margin-top:2px">${formatRupiah(d.total_belanja)}</div></div>
+    </div>
+    <h4 style="font-size:14px;font-weight:600;margin-bottom:10px">Riwayat Pesanan Terakhir</h4>
+    <table style="width:100%;border-collapse:collapse;font-size:13px">
+      <thead><tr>
+        <th style="padding:8px 12px;background:var(--gray-50);border-bottom:1px solid var(--gray-200);text-align:left;font-size:11px;color:var(--gray-500)">ID</th>
+        <th style="padding:8px 12px;background:var(--gray-50);border-bottom:1px solid var(--gray-200);text-align:left;font-size:11px;color:var(--gray-500)">Tanggal</th>
+        <th style="padding:8px 12px;background:var(--gray-50);border-bottom:1px solid var(--gray-200);text-align:right;font-size:11px;color:var(--gray-500)">Total</th>
+        <th style="padding:8px 12px;background:var(--gray-50);border-bottom:1px solid var(--gray-200);text-align:center;font-size:11px;color:var(--gray-500)">Status</th>
+      </tr></thead>
+      <tbody>
+        ${d.history.length ? d.history.map(h=>`
+          <tr>
+            <td style="padding:9px 12px;border-bottom:1px solid var(--gray-100);font-family:monospace;font-size:12px;color:var(--primary)">${h.id}</td>
+            <td style="padding:9px 12px;border-bottom:1px solid var(--gray-100)">${formatDate(h.tanggal)}</td>
+            <td style="padding:9px 12px;border-bottom:1px solid var(--gray-100);text-align:right;font-weight:600">${formatRupiah(h.total_harga)}</td>
+            <td style="padding:9px 12px;border-bottom:1px solid var(--gray-100);text-align:center"><span class="badge ${h.status_pembayaran==='lunas'?'badge-success':'badge-warning'}">${h.status_pembayaran==='lunas'?'Lunas':'Belum'}</span></td>
+          </tr>
+        `).join('') : '<tr><td colspan="4" style="padding:20px;text-align:center;color:var(--gray-400)">Belum ada riwayat pesanan</td></tr>'}
+      </tbody>
+    </table>
+  `;
+}
+
+async function deletePelanggan(id) {
+  const p = pelangganData.find(x => x.id === id);
+  confirmDialog(`Hapus pelanggan <strong>${p?.nama}</strong>?`, async () => {
+    const res = await api.delete(`/pelanggan/${id}`);
+    if (res?.success) { toast('Pelanggan berhasil dihapus'); loadPelanggan(); }
+    else toast(res?.message || 'Gagal menghapus', 'error');
+  });
+}
+
+loadPelanggan();
+</script>
+</body>
+</html>
